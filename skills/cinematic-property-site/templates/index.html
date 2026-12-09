@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The Oak House · Example Town</title>
+<meta name="description" content="A private four-acre estate in Example County. 6,400 sq ft · 6 en suite bedrooms · 10 bathrooms. Walk through the house.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="The Oak House · Example Town · $4,250,000">
+<meta property="og:description" content="A private four-acre estate. 6,400 sq ft · 6 en suite bedrooms · 10 bathrooms · 4 acres. Walk through the house.">
+<meta property="og:image" content="https://your-site.example/media/front.jpg">
+<meta property="og:image:width" content="1280"><meta property="og:image:height" content="720">
+<meta property="og:url" content="https://your-site.example/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300&family=Inter:wght@300;400&display=swap" rel="stylesheet">
+<style>
+  :root { --serif: "Cormorant Garamond", Georgia, serif; --sans: Inter, system-ui, sans-serif; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #000; color: #fff; font-family: var(--sans); overflow: hidden; -webkit-font-smoothing: antialiased; }
+  #stage { position: fixed; inset: 0; overflow: hidden; background: #000; }
+  .layer { position: absolute; inset: 0; opacity: 0; transition: opacity .45s ease; }
+  .layer.on { opacity: 1; }
+  .layer video, .layer img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  #stage::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgba(0,0,0,.5), rgba(0,0,0,0) 38%); pointer-events: none; }
+
+  /* arrows: the only UI */
+  .arrow { position: absolute; z-index: 6; width: 64px; height: 64px; border: 0; background: none; cursor: pointer; color: #fff; opacity: 0; transition: opacity .5s; display: grid; place-items: center; }
+  .arrow.show { opacity: .85; } .arrow.show:hover { opacity: 1; }
+  .arrow svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.4; filter: drop-shadow(0 1px 8px rgba(0,0,0,.7)); transition: transform .25s; }
+  .arrow:hover svg { transform: scale(1.25); }
+  .arrow.l { left: clamp(10px, 3vw, 44px); top: 50%; transform: translateY(-50%); }
+  .arrow.r { right: clamp(10px, 3vw, 44px); top: 50%; transform: translateY(-50%); }
+  .arrow.u { top: clamp(54px, 9vh, 90px); left: 50%; transform: translateX(-50%); }
+  .arrow.d { bottom: clamp(54px, 9vh, 90px); left: 50%; transform: translateX(-50%); }
+  .arrow::after { content: ""; position: absolute; inset: 14px; border-radius: 50%; border: 1px solid rgba(255,255,255,.35); animation: breathe 3s ease-in-out infinite; }
+  @keyframes breathe { 0%,100% { transform: scale(1); opacity: .35 } 50% { transform: scale(1.35); opacity: 0 } }
+
+  .copy { position: absolute; left: clamp(20px, 5vw, 80px); bottom: clamp(28px, 7vh, 90px); z-index: 4; max-width: min(84vw, 640px); pointer-events: none;
+          opacity: 0; transform: translateY(12px); transition: opacity .8s ease .25s, transform .8s ease .25s; }
+  .copy.on { opacity: 1; transform: none; }
+  .eyebrow { font: 300 11px/1 var(--sans); letter-spacing: .32em; text-transform: uppercase; opacity: .7; margin-bottom: 12px; }
+  h1, h2 { font-family: var(--serif); font-weight: 300; line-height: 1.02; }
+  h1 { font-size: clamp(38px, 6vw, 80px); } h2 { font-size: clamp(30px, 4vw, 56px); }
+  .copy p { font-size: clamp(12px, 1.05vw, 15px); font-weight: 300; line-height: 1.7; opacity: .8; margin-top: 10px; max-width: 46ch; }
+  .topbar { position: fixed; inset: 0 0 auto 0; z-index: 10; display: flex; justify-content: space-between; padding: 22px clamp(20px, 5vw, 80px);
+            font: 300 10px/1 var(--sans); letter-spacing: .3em; text-transform: uppercase; opacity: .8; pointer-events: none; text-shadow: 0 1px 12px rgba(0,0,0,.6); }
+  .hint { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); z-index: 10; font: 300 10px/1 var(--sans); letter-spacing: .3em; text-transform: uppercase; opacity: .45; pointer-events: none; transition: opacity 1s; }
+  .hint.gone { opacity: 0; }
+  body.loading .arrow { opacity: .25; pointer-events: none; }
+  body.loading .arrow::after { animation-duration: .8s; }
+
+  /* ---- UI layer: topbar buttons, panels ---- */
+  .topbar { pointer-events: none; }
+  .topbar .right { display: flex; gap: 26px; align-items: center; pointer-events: auto; }
+  .tb { background: none; border: 0; color: #fff; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; opacity: .8; padding: 6px 0; border-bottom: 1px solid transparent; transition: opacity .3s, border-color .3s; }
+  .tb:hover { opacity: 1; border-bottom-color: rgba(255,255,255,.6); }
+  .tb.snd::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; border: 1px solid currentColor; margin-right: 8px; vertical-align: 1px; }
+  .tb.snd.live::before { background: currentColor; box-shadow: 0 0 8px currentColor; }
+  .tb.cta { border: 1px solid rgba(255,255,255,.5); padding: 10px 16px; border-radius: 999px; opacity: 1; }
+  .tb.cta:hover { background: rgba(255,255,255,.12); }
+  .topbar { align-items: center; padding-top: 16px; padding-bottom: 16px; }
+  .where { position: fixed; top: 54px; left: clamp(20px, 5vw, 80px); z-index: 10; font: 300 10px/1 var(--sans); letter-spacing: .3em; text-transform: uppercase; opacity: .5; pointer-events: none; text-shadow: 0 1px 12px rgba(0,0,0,.6); white-space: nowrap; }
+
+  .panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(100vw, 520px); z-index: 20; background: rgba(8,8,10,.72); backdrop-filter: blur(22px) saturate(1.2); -webkit-backdrop-filter: blur(22px) saturate(1.2);
+           border-left: 1px solid rgba(255,255,255,.1); transform: translateX(100%); transition: transform .5s cubic-bezier(.2,.8,.2,1); overflow-y: auto; padding: 84px clamp(24px,5vw,48px) 48px; }
+  .panel.open { transform: none; }
+  .panel .close { position: absolute; top: 22px; right: 24px; background: none; border: 0; color: #fff; font: 300 22px/1 var(--sans); cursor: pointer; opacity: .7; }
+  .panel .close:hover { opacity: 1; }
+  .panel h3 { font: 300 clamp(30px,4vw,44px)/1.05 var(--serif); margin-bottom: 6px; }
+  .panel .sub { font: 300 11px/1 var(--sans); letter-spacing: .3em; text-transform: uppercase; opacity: .6; margin-bottom: 34px; }
+  .panel h4 { font: 300 11px/1 var(--sans); letter-spacing: .3em; text-transform: uppercase; opacity: .6; margin: 34px 0 14px; }
+  .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 24px; }
+  .facts div { border-top: 1px solid rgba(255,255,255,.12); padding-top: 10px; }
+  .facts b { display: block; font: 300 22px/1.1 var(--serif); margin-bottom: 4px; }
+  .facts span { font: 300 11px/1 var(--sans); letter-spacing: .12em; text-transform: uppercase; opacity: .6; }
+  .panel p { font: 300 14px/1.7 var(--sans); opacity: .82; }
+  .panel p + p { margin-top: 12px; }
+  .gal { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .gal img { width: 100%; aspect-ratio: 16/9; object-fit: cover; display: block; cursor: pointer; opacity: .9; transition: opacity .3s; }
+  .gal img:hover { opacity: 1; }
+  .panel a { color: #fff; }
+  .panel ul { list-style: none; }
+  .panel li { border-top: 1px solid rgba(255,255,255,.12); padding: 12px 0; font: 300 14px/1.5 var(--sans); display: flex; justify-content: space-between; gap: 12px; }
+  .panel li span:last-child { opacity: .5; white-space: nowrap; }
+  .panel .btn { display: inline-block; margin-top: 8px; border: 1px solid rgba(255,255,255,.5); padding: 12px 20px; border-radius: 999px; font: 300 11px/1 var(--sans); letter-spacing: .3em; text-transform: uppercase; text-decoration: none; background: none; color: #fff; cursor: pointer; }
+  .panel .btn:hover { background: rgba(255,255,255,.12); }
+  .plans figure { margin: 0 0 14px; }
+  .plans img { width: 100%; display: block; background: #fff; cursor: zoom-in; border-radius: 3px; }
+  .plans figcaption { font: 300 11px/1.5 var(--sans); letter-spacing: .08em; opacity: .6; margin-top: 6px; }
+  .gal img.tall { grid-row: span 2; aspect-ratio: auto; height: 100%; }
+  /* header legibility over bright skies */
+  body::before { content: ""; position: fixed; inset: 0 0 auto 0; height: 150px; z-index: 5; pointer-events: none; background: linear-gradient(to bottom, rgba(0,0,0,.55), rgba(0,0,0,0)); }
+  .topbar { opacity: 1; font-size: 11px; }
+  .topbar > span, .topbar .right > span { text-shadow: 0 1px 3px rgba(0,0,0,.9), 0 2px 14px rgba(0,0,0,.7); }
+  .topbar .right > span { font-size: 13px; letter-spacing: .2em; opacity: 1; }
+  .where { opacity: .75; text-shadow: 0 1px 3px rgba(0,0,0,.9), 0 2px 14px rgba(0,0,0,.7); }
+  .rooms { list-style: none; }
+  .rooms li { border-top: 1px solid rgba(255,255,255,.12); }
+  .rooms button { width: 100%; text-align: left; background: none; border: 0; color: #fff; cursor: pointer; padding: 13px 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; font: 300 17px/1.3 var(--serif); }
+  .rooms button small { font: 300 10px/1 var(--sans); letter-spacing: .25em; text-transform: uppercase; opacity: .5; }
+  .rooms button:hover, .rooms button.here { padding-left: 8px; } .rooms button.here small::after { content: " · You are here"; }
+  .rooms button { transition: padding .25s; }
+  form label { display: block; font: 300 10px/1 var(--sans); letter-spacing: .25em; text-transform: uppercase; opacity: .6; margin: 18px 0 8px; }
+  form input, form textarea { color-scheme: dark; width: 100%; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.18); color: #fff; padding: 12px 14px; font: 300 15px/1.4 var(--sans); border-radius: 4px; outline: none; }
+  form input:focus, form textarea:focus { border-color: rgba(255,255,255,.6); }
+  form .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  form .btn { margin-top: 24px; }
+  .thanks { display: none; }
+  .lightbox { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.92); display: none; place-items: center; cursor: zoom-out; }
+  .lightbox.open { display: grid; }
+  .lightbox img { max-width: 94vw; max-height: 90vh; object-fit: contain; }
+  .scrim { position: fixed; inset: 0; z-index: 15; background: rgba(0,0,0,.25); opacity: 0; pointer-events: none; transition: opacity .4s; }
+  .scrim.on { opacity: 1; pointer-events: auto; }
+  @media (max-width: 640px) {
+    .topbar { padding: 16px 18px; } .topbar > span { white-space: nowrap; } .topbar .right > span { display: none; }
+    .topbar .right { position: fixed; left: 0; right: 0; bottom: 0; justify-content: space-around; gap: 0; padding: 12px 10px calc(12px + env(safe-area-inset-bottom)); background: linear-gradient(to top, rgba(0,0,0,.6), rgba(0,0,0,0)); }
+    .tb.cta { padding: 9px 12px; white-space: nowrap; }
+    .where, .hint { display: none; } .copy { bottom: 76px; } .arrow.d { bottom: 96px; }
+  }
+</style>
+</head>
+<body>
+<div class="topbar"><span>The Oak House · Example Town</span>
+  <div class="right"><span>$4,250,000</span><button class="tb snd" id="snd" aria-label="Sound">Sound off</button><button class="tb" data-open="rooms">Rooms</button><button class="tb" data-open="listing">Full listing</button><button class="tb cta" data-open="viewing">Request a viewing</button></div>
+</div>
+<div class="where" id="where"></div>
+<div class="scrim" id="scrim"></div>
+
+<aside class="panel" id="p-rooms"><button class="close" aria-label="Close">×</button>
+  <h3>The house</h3><div class="sub">13 rooms · choose where to go</div>
+  <h4>Grounds</h4><ul class="rooms" data-rooms="aerial,gate,front,pool,cabana"></ul>
+  <h4>Ground floor</h4><ul class="rooms" data-rooms="entry,gallery,living,sunroom,stairs"></ul>
+  <h4>Upper floor</h4><ul class="rooms" data-rooms="landing,bedroom,balcony"></ul>
+</aside>
+
+<aside class="panel" id="p-listing"><button class="close" aria-label="Close">×</button>
+  <h3>The Oak House</h3><div class="sub">Example County · Offered at $4,250,000</div>
+  <div class="facts">
+    <div><b>6,400</b><span>sq ft</span></div><div><b>4</b><span>acres</span></div>
+    <div><b>6</b><span>en suite bedrooms</span></div><div><b>10</b><span>bathrooms</span></div>
+    <div><b>2007</b><span>built</span></div><div><b>70 ft</b><span>saltwater lap pool</span></div>
+  </div>
+  <h4>The estate</h4>
+  <p>A private estate on four acres of legacy oaks, redwoods and palms, bordered by a spring-fed creek, with nearly a mile of walking paths through more than 300 legacy trees.</p>
+  <p>Two or three sentences describing the house, written from your own listing: layout, materials and the features buyers ask about.</p>
+  <h4>Photographs</h4>
+  <div class="gal" id="gal"></div>
+  <h4>Floor plans</h4>
+  <div class="plans">
+    <figure><img src="media/plans/1_t.jpg" data-full="media/plans/1.jpg" alt="Main level" loading="lazy"><figcaption>Main level · 2,700 sq ft · detached 3-car garage</figcaption></figure>
+    <figure><img src="media/plans/2_t.jpg" data-full="media/plans/2.jpg" alt="Upper and lower levels" loading="lazy"><figcaption>Upper level 2,300 sq ft · lower level 1,400 sq ft · pool house, cabana, office</figcaption></figure>
+    <figure><img src="media/plans/3_t.jpg" data-full="media/plans/3.jpg" alt="Site plan" loading="lazy"><figcaption>Site plan · 4 acres</figcaption></figure>
+  </div>
+  <h4>Documents</h4>
+  <ul>
+    <li><span>Brochure (PDF)</span><span>On request</span></li>
+    <li><span>Full agency listing</span><span>On request</span></li>
+  </ul>
+  <h4>Viewings</h4>
+  <p>Private viewings by appointment only.</p>
+  <button class="btn" data-open="viewing">Request a viewing</button>
+</aside>
+
+<aside class="panel" id="p-viewing"><button class="close" aria-label="Close">×</button>
+  <h3>Request a viewing</h3><div class="sub">Private appointments · we reply within one working day</div>
+  <!-- Replace hello@example.com with the inbox that should receive viewing requests (Formsubmit). -->
+  <form id="vform" action="https://formsubmit.co/ajax/hello@example.com" method="POST">
+    <input type="hidden" name="_subject" value="Viewing request · The Oak House">
+    <input type="text" name="_honey" style="display:none">
+    <div class="row"><div><label>First name</label><input name="first" required></div><div><label>Last name</label><input name="last" required></div></div>
+    <label>Email</label><input type="email" name="email" required>
+    <label>Phone</label><input type="tel" name="phone">
+    <label>Preferred date</label><input type="date" name="date">
+    <label>Message</label><textarea name="message" rows="3" placeholder="Anything we should know"></textarea>
+    <button class="btn" type="submit">Send request</button>
+  </form>
+  <div class="thanks" id="thanks"><p>Thank you. We'll be in touch shortly to arrange your visit.</p></div>
+</aside>
+<div class="lightbox" id="lb"><img alt=""></div>
+
+<div id="stage">
+  <div class="layer" id="A"><video muted playsinline preload="auto"></video></div>
+  <div class="layer" id="B"><video muted playsinline preload="auto"></video></div>
+  <button class="arrow l" data-dir="left"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <button class="arrow r" data-dir="right"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+  <button class="arrow u" data-dir="up"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></svg></button>
+  <button class="arrow d" data-dir="down"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></button>
+  <div class="copy" id="copy"></div>
+</div>
+<div class="hint" id="hint">Use the arrows to move through the house · sound starts when you move</div>
+
+<script>
+// ROOMS: loop clip = media/<id>.mp4 ; directions name the neighbour. FLY: media/fly/<from>-<to>.mp4 (10s H3 fly-through).
+// Both directions of every edge exist as real files in media/fly2 (reverse pre-rendered), fetched to a blob before playing.
+const ROOMS = {
+  aerial:  { eyebrow:"A private estate in Example County", title:"The Oak House", h1:true, text:"Four acres of legacy oaks, redwoods and palms, bordered by a spring-fed creek.", down:"front" },
+  gate:    { eyebrow:"Arrival", title:"Headline for this room", text:"One short line taken from your own listing for this room.", up:"front" },
+  front:   { eyebrow:"The residence · 2007", title:"Headline for this room", text:"One short line taken from your own listing for this room.", up:"entry", left:"gate", right:"pool", down:"aerial" },
+  entry:   { eyebrow:"Entry", title:"Headline for this room", text:"One short line taken from your own listing for this room.", up:"living", right:"stairs", left:"gallery", down:"front" },
+  stairs:  { eyebrow:"Foyer", title:"Headline for this room", text:"One short line taken from your own listing for this room.", up:"landing", right:"gallery", down:"entry" },
+  landing: { eyebrow:"Upper floor", title:"Headline for this room", text:"One short line taken from your own listing for this room.", right:"bedroom", down:"stairs" },
+  bedroom: { eyebrow:"Primary suite", title:"Headline for this room", text:"One short line taken from your own listing for this room.", right:"balcony", down:"landing" },
+  balcony: { eyebrow:"Balcony", title:"Headline for this room", text:"One short line taken from your own listing for this room.", up:"cabana", right:"pool", down:"bedroom" },
+  living:  { eyebrow:"Formal living room", title:"Headline for this room", text:"One short line taken from your own listing for this room.", right:"cabana", left:"gallery", down:"entry" },
+  gallery: { eyebrow:"Gallery", title:"Headline for this room", text:"One short line taken from your own listing for this room.", up:"sunroom", right:"stairs", left:"living", down:"entry" },
+  sunroom: { eyebrow:"Solarium", title:"Headline for this room", text:"One short line taken from your own listing for this room.", up:"pool", right:"cabana", down:"gallery" },
+  cabana:  { eyebrow:"Outdoor living", title:"Headline for this room", text:"One short line taken from your own listing for this room.", right:"pool", down:"sunroom", left:"living" },
+  pool:    { eyebrow:"The pool", title:"Headline for this room", text:"One short line taken from your own listing for this room.", left:"cabana", up:"aerial", down:"sunroom", right:"front" },
+};
+const FLY = new Set(["aerial-front", "aerial-pool", "balcony-bedroom", "balcony-cabana", "balcony-pool", "bedroom-balcony", "bedroom-landing", "cabana-balcony", "cabana-living", "cabana-pool", "cabana-sunroom", "entry-front", "entry-gallery", "entry-living", "entry-stairs", "front-aerial", "front-entry", "front-gate", "front-pool", "gallery-entry", "gallery-living", "gallery-stairs", "gallery-sunroom", "gate-front", "landing-bedroom", "landing-stairs", "living-cabana", "living-entry", "living-gallery", "pool-aerial", "pool-balcony", "pool-cabana", "pool-front", "pool-sunroom", "stairs-entry", "stairs-gallery", "stairs-landing", "sunroom-cabana", "sunroom-gallery", "sunroom-pool"]);   // injected below: which forward clips exist
+const START = "aerial";
+
+const layers = [document.getElementById('A'), document.getElementById('B')];
+let cur = null, front = 0, busy = false, muted = true;
+const snd = document.getElementById('snd');
+function setMuted(m) { muted = m; layers.forEach(l => { const v = l.querySelector('video'); v.muted = m; if (!m) v.play().catch(() => {}); }); snd.textContent = m ? 'Sound off' : 'Sound on'; snd.classList.toggle('live', !m); try { localStorage.setItem('snd', m ? '0' : '1'); } catch (e) {} }
+snd.addEventListener('click', e => { e.stopPropagation(); setMuted(!muted); });
+let armed = false; const arm = () => { if (armed) return; armed = true; let want = true; try { want = localStorage.getItem('snd') !== '0'; } catch (e) {} if (want) setMuted(false); };
+document.querySelectorAll('.arrow, .rooms button').forEach(b => b.addEventListener('click', arm));
+addEventListener('keydown', e => { if (e.key.startsWith('Arrow')) arm(); });
+const copy = document.getElementById('copy'), hint = document.getElementById('hint');
+const arrows = [...document.querySelectorAll('.arrow')];
+const blobs = new Map();   // edge -> Promise<objectURL>  (flight fully downloaded before it ever plays)
+function flight(edge) {
+  if (!blobs.has(edge)) blobs.set(edge, fetch(`media/fly3/${edge}.mp4`).then(r => r.blob()).then(b => URL.createObjectURL(b)));
+  return blobs.get(edge);
+}
+function vid(i) { return layers[i].querySelector('video'); }
+function fadeOut(v, ms = 450) { const v0 = v.volume, t0 = performance.now(); (function step(t) { const k = Math.min(1, Math.max(0, (t - t0) / ms)); v.volume = v0 * (1 - k); if (k < 1) requestAnimationFrame(step); else { v.pause(); v.volume = 1; } })(t0); }
+function neighbours(id) { const r = ROOMS[id]; return ['up','down','left','right'].map(d => r[d]).filter(Boolean); }
+function warm(id) { neighbours(id).forEach(n => { if (FLY.has(`${id}-${n}`)) flight(`${id}-${n}`); }); }
+
+function showRoom(id) {
+  const r = ROOMS[id]; cur = id;
+  copy.innerHTML = `<div class="eyebrow">${r.eyebrow}</div>${r.h1 ? '<h1>' + r.title + '</h1>' : '<h2>' + r.title + '</h2>'}<p>${r.text}</p>`;
+  copy.classList.add('on');
+  arrows.forEach(a => a.classList.toggle('show', !!r[a.dataset.dir]));
+  history.replaceState(null, '', '#' + id);
+  where.textContent = `${r.floor} · ${r.name} · ${ORDER.indexOf(id) + 1} of ${ORDER.length}`;
+  document.querySelectorAll('.rooms button').forEach(b => b.classList.toggle('here', b.dataset.room === id));
+  warm(id);
+}
+function loadLoop(i, id) {
+  const v = vid(i); v.loop = true; v.poster = `media/${id}.jpg`; v.src = `media/loops/${id}.mp4`; v.muted = muted; v.load();
+  return new Promise(res => { const ok = () => { v.play().catch(() => {}); res(); }; v.readyState >= 3 ? ok() : v.addEventListener('canplay', ok, { once: true }); });
+}
+function go(to) {
+  if (busy || !ROOMS[to] || to === cur) return;
+  const edge = `${cur}-${to}`;
+  if (!FLY.has(edge)) { busy = true; const b = 1 - front; loadLoop(b, to).then(() => { layers[b].classList.add('on'); layers[front].classList.remove('on'); fadeOut(vid(front)); front = b; showRoom(to); busy = false; }); return; }
+  busy = true; hint.classList.add('gone'); document.body.classList.add('loading');
+  flight(edge).then(url => {
+    document.body.classList.remove('loading');
+    copy.classList.remove('on'); arrows.forEach(a => a.classList.remove('show'));
+    const b = 1 - front, v = vid(b);
+    v.loop = false; v.playbackRate = 1.15; v.src = url; v.muted = muted; v.load();
+    v.addEventListener('canplaythrough', () => {
+      layers[b].classList.add('on'); layers[front].classList.remove('on'); fadeOut(vid(front));
+      const other = front; front = b;
+      const done = () => { loadLoop(other, to).then(() => { layers[other].classList.add('on'); layers[front].classList.remove('on'); fadeOut(vid(front)); front = other; showRoom(to); busy = false; }); };
+      v.addEventListener('ended', done, { once: true }); v.play().catch(done);
+    }, { once: true });
+  });
+}
+document.querySelectorAll('.arrow').forEach(a => a.addEventListener('click', () => { const n = ROOMS[cur][a.dataset.dir]; if (n) go(n); }));
+addEventListener('keydown', e => { const m = { ArrowLeft:'left', ArrowRight:'right', ArrowUp:'up', ArrowDown:'down' }[e.key]; if (m) { e.preventDefault(); const n = ROOMS[cur][m]; if (n) go(n); } });
+
+// ---- rooms map / listing / viewing panels ----
+const NAMES = { aerial:["The estate","Grounds"], gate:["The iron gate","Grounds"], front:["The residence","Grounds"], pool:["The pool","Grounds"], cabana:["Fireplace cabana","Grounds"],
+  entry:["Entry","Ground floor"], gallery:["Gallery","Ground floor"], living:["Formal living room","Ground floor"], sunroom:["Solarium","Ground floor"], stairs:["Staircase","Ground floor"],
+  landing:["Dome landing","Upper floor"], bedroom:["Primary suite","Upper floor"], balcony:["Balcony","Upper floor"] };
+Object.entries(NAMES).forEach(([id, [name, floor]]) => { ROOMS[id].name = name; ROOMS[id].floor = floor; });
+const ORDER = [...document.querySelectorAll('.rooms')].flatMap(ul => ul.dataset.rooms.split(','));
+const where = document.getElementById('where'), scrim = document.getElementById('scrim');
+document.querySelectorAll('.rooms').forEach(ul => ul.innerHTML = ul.dataset.rooms.split(',').map(id =>
+  `<li><button data-room="${id}"><span>${ROOMS[id].name}</span><small>${ROOMS[id].title}</small></button></li>`).join(''));
+document.getElementById('gal').innerHTML = Array.from({length: 20}, (_, i) => String(i).padStart(2, '0')).map(n => `<img src="media/photos/${n}_t.jpg" data-full="media/photos/${n}.jpg" alt="Photograph ${+n + 1}" class="${n === '03' ? 'tall' : ''}" loading="lazy">`).join('');
+
+function openPanel(name) { closePanels(); document.getElementById('p-' + name).classList.add('open'); scrim.classList.add('on'); }
+function closePanels() { document.querySelectorAll('.panel.open').forEach(p => p.classList.remove('open')); scrim.classList.remove('on'); }
+document.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => openPanel(b.dataset.open)));
+document.querySelectorAll('.panel .close').forEach(b => b.addEventListener('click', closePanels));
+scrim.addEventListener('click', closePanels);
+addEventListener('keydown', e => { if (e.key === 'Escape') { closePanels(); lb.classList.remove('open'); } });
+document.querySelectorAll('.rooms button').forEach(b => b.addEventListener('click', () => { closePanels(); go(b.dataset.room); }));
+
+const lb = document.getElementById('lb');
+document.getElementById('p-listing').addEventListener('click', e => { if (e.target.tagName === 'IMG' && e.target.dataset.full) { lb.querySelector('img').src = e.target.dataset.full; lb.classList.add('open'); } });
+lb.addEventListener('click', () => lb.classList.remove('open'));
+
+const vform = document.getElementById('vform');
+vform.addEventListener('submit', e => {
+  e.preventDefault(); const btn = vform.querySelector('.btn'); btn.disabled = true; btn.textContent = 'Sending…';
+  fetch(vform.action, { method: 'POST', headers: { Accept: 'application/json' }, body: new FormData(vform) })
+    .then(r => { if (!r.ok) throw 0; vform.style.display = 'none'; document.getElementById('thanks').style.display = 'block'; })
+    .catch(() => { btn.disabled = false; btn.textContent = 'Try again'; });
+});
+
+const first = location.hash.slice(1) in ROOMS ? location.hash.slice(1) : START;
+document.getElementById('stage').style.backgroundImage = `url(media/${first}.jpg)`;
+document.getElementById('stage').style.backgroundSize = 'cover';
+loadLoop(front, first).then(() => { layers[front].classList.add('on'); showRoom(first); });
+</script>
+</body>
+</html>
