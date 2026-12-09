@@ -57,6 +57,12 @@ Copy-Item -Recurse -Force .\ai-injection-web-studio\skills\* "$env:USERPROFILE\.
 
 Then ask for what you want, for example "build a premium website for a bakery", "make a scroll craft page for my coffee brand", "cinematic property site from this folder of photos", "flat to 3D from this floor plan" or "hallmark this page".
 
+## Tools used
+
+Several skills here generate images and video through Higgsfield. [Get Higgsfield here](https://higgsfield.ai?fpr=robert-284fc7). New accounts through this link can get a discount.
+
+Affiliate disclosure: this is an affiliate link. We may earn a commission if you sign up, at no extra cost to you.
+
 ## Requirements
 
 Tools:
