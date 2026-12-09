@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1 Example Road, Anytown</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root { --paper: #f2efe7; --ink: #1d1c19; --accent: #c8102e; }
+  html, body { margin: 0; background: var(--paper); color: var(--ink); }
+  body { height: 450vh; font-family: 'IBM Plex Mono', monospace; }
+  canvas { position: fixed; inset: 0; display: block; }
+  .hud { position: fixed; left: 24px; right: 24px; pointer-events: none; display: flex; justify-content: space-between; gap: 16px; }
+  .top { top: 20px; align-items: flex-start; }
+  .bottom { bottom: 18px; align-items: flex-end; font-size: 11px; opacity: .75; }
+  h1 { font: 500 clamp(22px, 3vw, 36px)/1.1 'Fraunces', serif; margin: 0; }
+  .sub { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; margin-top: 6px; }
+  .price { font: 500 clamp(18px, 2.2vw, 26px) 'Fraunces', serif; color: var(--accent); }
+  .step { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; text-align: right; }
+  .hint { position: fixed; left: 50%; bottom: 52px; transform: translateX(-50%); font-size: 12px; letter-spacing: .2em; text-transform: uppercase; transition: opacity .4s; }
+  .disclaimer { max-width: 520px; }
+  #rooms { position: fixed; left: 50%; bottom: 56px; transform: translate(-50%, 12px); display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; width: min(92vw, 760px); opacity: 0; pointer-events: none; transition: opacity .5s, transform .5s; }
+  #rooms.show { opacity: 1; pointer-events: auto; transform: translate(-50%, 0); }
+  #rooms button { font: 500 12px 'IBM Plex Mono', monospace; letter-spacing: .06em; text-transform: uppercase; padding: 10px 14px; border: 1px solid var(--ink); background: rgba(242,239,231,.92); color: var(--ink); cursor: pointer; }
+  #rooms button:hover { background: #fff; }
+  #rooms button.on { background: var(--ink); color: var(--paper); }
+</style>
+</head>
+<body>
+<div class="hud top">
+  <div><h1>1 Example Road, Anytown</h1><div class="sub">Two bedrooms · Top-floor apartment · 60 sq m</div></div>
+  <div><div class="price">£000,000</div><div class="step" id="step">The floor plan</div></div>
+</div>
+<div class="hint" id="hint">Scroll to build the apartment</div>
+<nav id="rooms"></nav>
+<div class="hud bottom">
+  <div class="disclaimer">Illustrative 3D built from the agent's floor plan. Room sizes follow the plan; furniture and finishes are indicative only.</div>
+  <div>Example Estate Agents · 01234 567890</div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+// ---- plan geometry: pixel coords from the agent's plan (plan.png), 89.3 px per metre ----
+// EXAMPLE values from a test plan: replace S, IMG_W, IMG_H and every rect below for your own plan.
+const S = 89.3, IMG_W = 1426, IMG_H = 1080, CX = IMG_W / 2, CY = IMG_H / 2;
+const mx = px => (px - CX) / S, mz = py => (py - CY) / S;
+const WALL_H = 2.5;
+const { rects } = await (await fetch('walls.json')).json();
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.35;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+const PAPER = new THREE.Color('#f2efe7');
+scene.background = PAPER.clone();
+const camera = new THREE.PerspectiveCamera(1, 1, 1, 5000);
+
+scene.add(new THREE.HemisphereLight('#fffaf0', '#b5ada1', 1.7));
+const sun = new THREE.DirectionalLight('#fff1dc', 2.2);
+sun.position.set(-6, 12, 7);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10, near: 1, far: 40 });
+sun.shadow.bias = -0.0005;
+scene.add(sun);
+
+// ---- canvas-painted materials (no image files beyond the plan itself) ----
+function canvasTex(draw, repeat) {
+  const c = document.createElement('canvas'); c.width = c.height = 512;
+  draw(c.getContext('2d'));
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat, repeat);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
+const rnd = (a, b) => a + Math.random() * (b - a);
+const woodTex = canvasTex(g => { // grey wood-effect planks, as in the listing photos
+  for (let y = 0; y < 512; y += 32) {
+    let x = -rnd(0, 300);
+    while (x < 512) {
+      const l = rnd(180, 320), v = rnd(118, 150);
+      g.fillStyle = `rgb(${v},${v - 4},${v - 9})`; g.fillRect(x, y, l, 32);
+      g.globalAlpha = .08;
+      for (let i = 0; i < 6; i++) { g.fillStyle = '#000'; g.fillRect(x, y + rnd(2, 30), l, 1); }
+      g.globalAlpha = 1; g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(x, y, 2, 32); x += l;
+    }
+    g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(0, y, 512, 1.5);
+  }
+}, 0.35);
+const carpetTex = canvasTex(g => {
+  g.fillStyle = '#62646b'; g.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 9000; i++) { const v = rnd(40, 80); g.fillStyle = `rgba(${v},${v},${v + 5},.5)`; g.fillRect(rnd(0, 512), rnd(0, 512), 2, 2); }
+}, 0.5);
+const tileTex = canvasTex(g => {
+  g.fillStyle = '#9fa3a6'; g.fillRect(0, 0, 512, 512);
+  g.fillStyle = '#c4c7c9';
+  for (let y = 0; y < 512; y += 128) for (let x = 0; x < 512; x += 256) g.fillRect(x + 3, y + 3, 250, 122);
+}, 0.6);
+
+const mat = (o) => new THREE.MeshStandardMaterial({ roughness: .85, ...o });
+const M = {
+  wood: mat({ map: woodTex, roughness: .55 }), carpet: mat({ map: carpetTex, roughness: 1 }), tile: mat({ map: tileTex, roughness: .35 }),
+  wall: mat({ color: '#1d1c19' }), white: mat({ color: '#f4f4f1' }), black: mat({ color: '#3a3a3d', roughness: .4 }),
+  oak: mat({ color: '#b98a55', roughness: .6 }), sage: mat({ color: '#9aaa98' }), linen: mat({ color: '#ece7dc' }),
+  cream: mat({ color: '#d8cbb4' }), glass: new THREE.MeshPhysicalMaterial({ color: '#cfe3ef', transparent: true, opacity: .35, roughness: .05 }),
+  ground: mat({ color: '#e7e2d7' }),
+};
+
+function box(x0, y0, x1, y1, h, material, base = 0, parent = scene) { // pixel rect -> box
+  const w = Math.max((x1 - x0) / S, .01), d = Math.max((y1 - y0) / S, .01);
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+  m.position.set(mx((x0 + x1) / 2), base + h / 2, mz((y0 + y1) / 2));
+  m.castShadow = m.receiveShadow = true;
+  parent.add(m); return m;
+}
+
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), M.ground);
+ground.rotation.x = -Math.PI / 2; ground.position.y = -0.02; ground.receiveShadow = true; scene.add(ground);
+
+// floors per room
+const floors = new THREE.Group(); scene.add(floors);
+[[275, 265, 1152, 542, 'wood'], [275, 542, 574, 590, 'wood'], [897, 179, 1046, 265, 'wood'], [574, 520, 760, 755, 'wood'],
+ [632, 723, 931, 831, 'wood'], [662, 831, 730, 844, 'wood'], [392, 603, 632, 831, 'carpet'], [931, 554, 1152, 822, 'carpet'],
+ [736, 554, 918, 742, 'tile']].forEach(([a, b, c, d, k], i) => {
+  const m = box(a, b, c, d, .02, M[k], -0.02 + i * 0.0005, floors); m.castShadow = false;
+});
+
+// walls rise out of the drawing: one group, scaled in y
+const walls = new THREE.Group(); scene.add(walls);
+rects.forEach(([a, b, c, d]) => box(a, b, c, d, WALL_H, M.wall, 0, walls));
+// windows: sill + lintel + glass in the outer-wall gaps; front door gap gets a lintel and a door
+[[318, 590, 372, 603], [429, 831, 521, 844], [1021, 822, 1121, 844], [924, 165, 1024, 179]].forEach(([a, b, c, d]) => {
+  box(a, b, c, d, .85, M.wall, 0, walls); box(a, b, c, d, .35, M.wall, 2.15, walls);
+  box(a, (b + d) / 2 - 1, c, (b + d) / 2 + 1, 1.3, M.glass, .85, walls).castShadow = false;
+});
+box(662, 831, 730, 844, .45, M.wall, 2.05, walls);
+const doorPivot = new THREE.Group(); doorPivot.position.set(mx(664), 0, mz(837)); walls.add(doorPivot);
+const door = box(664, 834, 728, 840, 2.03, M.oak, 0, doorPivot); door.position.x -= mx(664); door.position.z -= mz(837);
+
+// fixtures from the plan + indicative furniture (as staged in the listing photos)
+const fit = new THREE.Group(); scene.add(fit);
+box(275, 318, 330, 590, .9, M.white, 0, fit); box(275, 318, 332, 590, .04, M.black, .9, fit);    // kitchen run, left wall
+box(383, 535, 574, 590, .9, M.white, 0, fit); box(381, 533, 574, 590, .04, M.black, .9, fit);    // kitchen run with hob
+box(520, 535, 574, 590, 2.2, M.white, 0, fit);                                                    // tall units
+box(795, 557, 916, 615, .55, M.white, 0, fit);                                                    // bath
+box(880, 628, 916, 668, .85, M.white, 0, fit); box(862, 690, 912, 732, .42, M.white, 0, fit);      // basin, WC
+box(960, 352, 1140, 432, .45, M.sage, 0, fit); box(960, 340, 1140, 360, .85, M.sage, 0, fit);     // sofa
+box(985, 450, 1095, 525, .02, M.linen, 0, fit);                                                    // rug
+const ct = new THREE.Mesh(new THREE.CylinderGeometry(.32, .32, .04, 40), M.oak); ct.position.set(mx(1040), .42, mz(487)); ct.castShadow = true; fit.add(ct);
+const ctl = new THREE.Mesh(new THREE.CylinderGeometry(.04, .05, .4, 12), M.oak); ctl.position.set(mx(1040), .2, mz(487)); fit.add(ctl);
+box(760, 330, 860, 400, .04, M.oak, .72, fit);                                                      // dining table
+[[764, 334], [852, 334], [764, 392], [852, 392]].forEach(([x, y]) => box(x, y, x + 5, y + 5, .72, M.oak, 0, fit));
+[[775, 312], [825, 312], [775, 404], [825, 404]].forEach(([x, y]) => { box(x, y, x + 36, y + 14, .45, M.cream, 0, fit); });
+box(1000, 640, 1140, 800, .55, M.linen, 0, fit); box(1000, 790, 1140, 815, 1.1, M.cream, 0, fit); // master bed
+box(998, 660, 1142, 700, .04, M.sage, .55, fit); box(1010, 760, 1065, 788, .14, M.white, .55, fit); box(1075, 760, 1130, 788, .14, M.white, .55, fit);
+box(430, 690, 580, 810, .55, M.linen, 0, fit); box(430, 800, 580, 822, 1.1, M.cream, 0, fit);     // bedroom 2 bed
+box(428, 708, 582, 745, .04, M.sage, .55, fit); box(440, 772, 500, 798, .14, M.white, .55, fit); box(510, 772, 570, 798, .14, M.white, .55, fit);
+fit.visible = false;
+const ceiling = new THREE.Mesh(new THREE.PlaneGeometry((1165 - 262) / S, (844 - 165) / S), mat({ color: '#fafaf7', emissive: '#cfccc4' }));
+ceiling.rotation.x = Math.PI / 2; ceiling.position.set(mx((262 + 1165) / 2), WALL_H - .001, mz((165 + 844) / 2)); walls.add(ceiling);
+[[487, 281, 550, 360], [625, 283, 688, 365]].forEach(([a, b, c, d]) => { // the two roof windows over the kitchen
+  const w = new THREE.Mesh(new THREE.PlaneGeometry((c - a) / S, (d - b) / S), new THREE.MeshBasicMaterial({ color: '#d9ecf7' }));
+  w.rotation.x = Math.PI / 2; w.position.set(mx((a + c) / 2), WALL_H - .01, mz((b + d) / 2)); walls.add(w);
+});
+
+// ---- the drawing: the agent's plan on a sheet that a scan line wipes away ----
+const planTex = new THREE.TextureLoader().load('plan.png');
+planTex.colorSpace = THREE.SRGBColorSpace; planTex.anisotropy = 16;
+const sweep = { value: -20 };
+const sheet = new THREE.Mesh(new THREE.PlaneGeometry(IMG_W / S, IMG_H / S), new THREE.ShaderMaterial({
+  uniforms: { map: { value: planTex }, sweep },
+  
+  vertexShader: `varying vec2 vUv; varying float vX; void main(){ vUv=uv; vX=(modelMatrix*vec4(position,1.)).x; gl_Position=projectionMatrix*viewMatrix*modelMatrix*vec4(position,1.); }`,
+  fragmentShader: `uniform sampler2D map; uniform float sweep; varying vec2 vUv; varying float vX;
+    void main(){ vec4 c=texture2D(map,vUv); float d=vX-sweep; if(d<0.) discard;
+      float edge=smoothstep(.12,0.,d); gl_FragColor=vec4(mix(c.rgb,vec3(.78,.06,.18),edge),1.); }`,
+}));
+sheet.rotation.x = -Math.PI / 2; sheet.position.y = 0.01; scene.add(sheet);
+
+// ---- camera: long lens straight down, dolly zoom open to a dollhouse, then fly into rooms on click ----
+const P = (x, y, h) => new THREE.Vector3(mx(x), h, mz(y));
+// each room: its rect on the plan (px). Clicking flies to a close dollhouse view of just that room.
+const ROOMS = {
+  kitchen: { name: 'Kitchen', r: [275, 265, 620, 590] },
+  lounge: { name: 'Lounge', r: [600, 179, 1152, 542] },
+  bathroom: { name: 'Bathroom', r: [736, 554, 918, 742] },
+  master: { name: 'Master bedroom', r: [931, 554, 1152, 822] },
+  bed2: { name: 'Bedroom 2', r: [392, 603, 620, 831] },
+};
+function roomView([x0, y0, x1, y1]) {
+  const fov = 34, elev = THREE.MathUtils.degToRad(64), yaw = .2;
+  const target = new THREE.Vector3(mx((x0 + x1) / 2), .5, mz((y0 + y1) / 2));
+  const half = Math.max((x1 - x0) / S / camera.aspect, (y1 - y0) / S) / 2 * 1.3 + .6;
+  const dist = half / Math.tan(THREE.MathUtils.degToRad(fov / 2));
+  const pos = target.clone().add(new THREE.Vector3(Math.sin(yaw) * Math.cos(elev), Math.sin(elev), Math.cos(yaw) * Math.cos(elev)).multiplyScalar(dist));
+  return { pos, target, up: new THREE.Vector3(0, 1, 0), fov };
+}
+const steps = [[0, 'The floor plan'], [.1, 'The walls rise'], [.4, 'The whole apartment']];
+
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const ease = t => t * t * (3 - 2 * t);
+const seg = (p, a, b) => ease(clamp((p - a) / (b - a)));
+const lerp = (a, b, t) => a + (b - a) * t;
+const stepEl = document.getElementById('step'), hint = document.getElementById('hint'), nav = document.getElementById('rooms');
+
+function frameHeight() { return Math.max(IMG_H / S * 1.05, (IMG_W / S * 1.05) / camera.aspect); }
+
+function overhead(t) { // t: 0 flat drawing -> 1 opened, oblique
+  const fov = lerp(.5, 42, t), half = frameHeight() / 2 * lerp(1, .9, t);
+  const dist = half / Math.tan(THREE.MathUtils.degToRad(fov / 2));
+  const elev = THREE.MathUtils.degToRad(lerp(90, 52, t));
+  const target = new THREE.Vector3(0, 0, lerp(0, .6, t));
+  const pos = target.clone().add(new THREE.Vector3(0, Math.sin(elev) * dist, Math.cos(elev) * dist));
+  const up = new THREE.Vector3(0, 0, -1).lerp(new THREE.Vector3(0, 1, 0), t).normalize();
+  return { fov, pos, target, up };
+}
+
+// room buttons
+let room = null, fly = { from: null, t: 1, start: 0 };
+const UP = new THREE.Vector3(0, 1, 0);
+function snapshot() {
+  const target = camera.position.clone().add(camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(5));
+  return { pos: camera.position.clone(), target, up: camera.up.clone(), fov: camera.fov };
+}
+function go(key) {
+  room = key; fly = { from: snapshot(), t: 0, start: window.__now ?? performance.now() };
+  nav.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.room === (key || 'all')));
+}
+nav.innerHTML = Object.entries(ROOMS).map(([k, r]) => `<button data-room="${k}">${r.name}</button>`).join('') + '<button data-room="all" class="on">Whole apartment</button>';
+nav.addEventListener('click', e => { const k = e.target.dataset.room; if (k) go(k === 'all' ? null : k); });
+
+let p = 0;
+function update(now) {
+  if (window.__now !== undefined) now = window.__now; // fixed clock for frame capture
+  const goal = clamp(scrollY / (document.documentElement.scrollHeight - innerHeight));
+  if (window.__p !== undefined) p = window.__p; else p += (goal - p) * .12;
+  if (window.__room !== undefined && window.__room !== room) go(window.__room);
+  if (room && p < .9) go(null); // scrolling back up leaves the room
+
+  walls.scale.y = Math.max(.001, seg(p, .1, .35));
+  fit.visible = p > .2; fit.scale.y = Math.max(.001, seg(p, .2, .45));
+  sweep.value = lerp(-9, 9, seg(p, .35, .65));
+  sheet.visible = sweep.value < 8.9;
+  const real = seg(p, .35, .65);
+  M.wall.color.set('#1d1c19').lerp(new THREE.Color('#f1f0ec'), real);
+  scene.background.copy(PAPER).lerp(new THREE.Color('#dfe7ee'), real * .6);
+  nav.classList.toggle('show', p > .95);
+
+  // where the camera wants to be: the scroll state, or the chosen room
+  let want = overhead(seg(p, .05, .6));
+  if (room) want = roomView(ROOMS[room].r);
+  let { pos, target, up, fov } = want;
+  if (fly.t < 1) { // fly in an arc: rise up and over, then drop in
+    fly.t = clamp((now - fly.start) / 1800); const t = ease(fly.t), f = fly.from;
+    pos = f.pos.clone().lerp(pos, t); pos.y += Math.sin(t * Math.PI) * 3;
+    target = f.target.clone().lerp(target, t); up = f.up.clone().lerp(up, t).normalize(); fov = lerp(f.fov, fov, t);
+  }
+
+  camera.fov = fov; camera.up.copy(up); camera.position.copy(pos); camera.lookAt(target);
+  const d = pos.distanceTo(target);
+  camera.near = Math.max(.05, Math.min(d * .02, pos.y * .1)); camera.far = d + 200;
+  camera.updateProjectionMatrix();
+
+  stepEl.textContent = room ? ROOMS[room].name : steps.filter(s => p >= s[0]).pop()[1];
+  hint.style.opacity = p < .03 ? 1 : 0;
+  renderer.render(scene, camera);
+  window.__frame = (window.__frame || 0) + 1;
+  requestAnimationFrame(update);
+}
+function resize() { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; }
+addEventListener('resize', resize); resize();
+// ?p=0.5 jumps to a scroll position, ?room=kitchen opens a room (used for frame checks)
+const qs = new URLSearchParams(location.search), q = qs.get('p');
+if (q) requestAnimationFrame(() => { scrollTo(0, (document.documentElement.scrollHeight - innerHeight) * +q); p = +q; });
+if (qs.get('room')) { p = 1; window.__p = 1; go(qs.get('room')); fly.t = 1; }
+requestAnimationFrame(update);
+</script>
+</body>
+</html>

@@ -216,7 +216,7 @@ Three of these stack on top of each other as you scroll. Each subsequent card ha
     │                    │ │ └────────────────────────────┘ │ │
     │ ┌───┐ @@ Location  │ │                                │ │
     │ │ @@│ City, State  │ │ ┌────────────────────────────┐ │ │
-    │ └───┘              │ │ │  ⬆  Drop images or browse  │ │ │
+    │ └───┘              │ │ │  ↑  Drop images or browse  │ │ │
     │                    │ │ │     max 5 · jpg, png       │ │ │
     │ [L] Data is secure  │ │ └────────────────────────────┘ │ │
     │    and private.    │ │                                │ │
